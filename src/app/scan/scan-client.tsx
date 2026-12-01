@@ -3,7 +3,10 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { connectGmail, disconnect } from "@/app/actions";
 import { DataMap } from "@/components/data-map";
+import { Check } from "lucide-react";
+import { GhostMark } from "@/components/logo";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Progress } from "@/components/ui/progress";
 import { enrich } from "@/lib/categories";
 import {
@@ -34,67 +37,74 @@ export function ScanClient({ email }: { email: string | null }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
-        <span>{email ? `Signed in as ${email}` : "Signed in"}</span>
+        <span className="inline-flex items-center gap-2">
+          <span aria-hidden className="size-2 rounded-full bg-emerald-500" />
+          {email ? `Connected as ${email}` : "Connected"}
+        </span>
         <form action={disconnect} onSubmit={clearScanData}>
-          <Button type="submit" variant="ghost" size="sm">
+          <Button type="submit" variant="ghost" size="sm" className="rounded-full">
             Disconnect
           </Button>
         </form>
       </div>
 
       {(scan.kind === "idle" || scan.kind === "error") && (
-        <div className="flex flex-col items-start gap-3">
-          <p className="text-sm">
-            We&apos;ll read the sender and date of a sample of your emails, going back years. Not
-            the subject, not the message.
-          </p>
-          <Button size="lg" onClick={runScan}>
+        <section className="shadow-soft flex flex-col items-center gap-5 rounded-3xl border border-border/70 bg-card px-6 py-12 text-center">
+          <span className="flex size-14 items-center justify-center rounded-2xl bg-sky-soft">
+            <GhostMark className="size-7" />
+          </span>
+          <div className="flex flex-col gap-2">
+            <h2 className="text-2xl font-semibold">Ready when you are</h2>
+            <p className="max-w-md text-muted-foreground">
+              We&apos;ll read the sender and date of a sample of your emails, going back years,
+              then sort them into companies. It takes a few minutes.
+            </p>
+          </div>
+          <Button onClick={runScan} className="h-12 rounded-full px-8 text-base">
             {scan.kind === "error" ? "Try again" : "Scan my inbox"}
           </Button>
           {scan.kind === "error" && (
             <p className="text-sm text-destructive">Something went wrong: {scan.message}</p>
           )}
-        </div>
+          <ul className="flex flex-wrap justify-center gap-2 text-xs text-muted-foreground">
+            <li className="rounded-full bg-muted px-3 py-1">No subjects</li>
+            <li className="rounded-full bg-muted px-3 py-1">No message content</li>
+            <li className="rounded-full bg-muted px-3 py-1">Nothing sent without you</li>
+          </ul>
+        </section>
       )}
 
       {scan.kind === "reauth" && (
-        <div className="flex flex-col items-start gap-3">
-          <p className="text-sm">Your Gmail access has expired. Please sign in again to scan.</p>
+        <section className="shadow-soft flex flex-col items-start gap-3 rounded-3xl border border-border/70 bg-card p-6">
+          <h2 className="text-lg font-semibold">Your Gmail access has expired</h2>
+          <p className="text-sm text-muted-foreground">Sign in again to scan. It only takes a moment.</p>
           <form action={connectGmail}>
-            <Button type="submit">Sign in again</Button>
+            <Button type="submit" className="h-11 rounded-full px-6">
+              Sign in again
+            </Button>
           </form>
-        </div>
+        </section>
       )}
 
       {busy && (
-        <div className="flex flex-col gap-2">
-          <p className="text-sm">
-            {scan.kind === "listing"
-              ? "Finding your emails…"
-              : `Reading senders: ${scan.done} of ${scan.total}`}
-          </p>
-          <Progress
-            value={scan.kind === "fetching" && scan.total > 0 ? (scan.done / scan.total) * 100 : null}
-          />
-        </div>
+        <ScanSteps
+          step={scan.kind === "listing" ? 0 : 1}
+          progress={scan.kind === "fetching" ? { done: scan.done, total: scan.total } : null}
+        />
       )}
 
       {scan.kind === "done" && (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-start justify-between gap-2">
+          {classifying && <ScanSteps step={2} progress={null} sorting={unclassified.length} />}
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="text-sm">
-              <p>
+              <p className="text-muted-foreground">
                 Read {scan.scanned} emails sampled from your last {scan.listed}.
               </p>
               {scan.partial && (
                 <p className="text-muted-foreground">
                   Gmail asked us to slow down, so this is a partial scan. Re-scan in a minute to
                   see more.
-                </p>
-              )}
-              {classifying && (
-                <p className="text-muted-foreground">
-                  Sorting {unclassified.length} companies with AI…
                 </p>
               )}
               {!classifying && unclassified.length > 0 && (
@@ -107,7 +117,7 @@ export function ScanClient({ email }: { email: string | null }) {
                 </button>
               )}
             </div>
-            <Button variant="outline" size="sm" onClick={runScan}>
+            <Button variant="outline" onClick={runScan} className="h-10 rounded-full px-5">
               Re-scan
             </Button>
           </div>
@@ -115,5 +125,58 @@ export function ScanClient({ email }: { email: string | null }) {
         </div>
       )}
     </div>
+  );
+}
+
+const STEPS = ["Finding your emails", "Reading senders", "Sorting with AI"];
+
+function ScanSteps({
+  step,
+  progress,
+  sorting,
+}: {
+  step: number;
+  progress: { done: number; total: number } | null;
+  sorting?: number;
+}) {
+  return (
+    <section
+      aria-live="polite"
+      className="shadow-soft flex flex-col gap-5 rounded-3xl border border-border/70 bg-card p-6"
+    >
+      <ol className="grid gap-3 sm:grid-cols-3">
+        {STEPS.map((label, i) => {
+          const state = i < step ? "done" : i === step ? "active" : "todo";
+          return (
+            <li key={label} className="flex items-center gap-3">
+              <span
+                className={cn(
+                  "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+                  state === "done" && "bg-emerald-500 text-white",
+                  state === "active" && "bg-foreground text-background",
+                  state === "todo" && "bg-muted text-muted-foreground",
+                )}
+              >
+                {state === "done" ? <Check className="size-4" aria-hidden /> : i + 1}
+              </span>
+              <span className={cn("text-sm", state === "todo" && "text-muted-foreground")}>
+                {label}
+                {state === "active" && <span className="sr-only"> (in progress)</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="flex flex-col gap-2">
+        <p className="text-sm text-muted-foreground">
+          {step === 0 && "Listing your recent emails…"}
+          {step === 1 && progress && `${progress.done} of ${progress.total} emails read`}
+          {step === 2 && `Sorting ${sorting ?? 0} companies. The list below fills in as it goes.`}
+        </p>
+        <Progress
+          value={step === 1 && progress && progress.total > 0 ? (progress.done / progress.total) * 100 : null}
+        />
+      </div>
+    </section>
   );
 }

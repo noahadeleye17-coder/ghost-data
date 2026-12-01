@@ -1,13 +1,16 @@
 "use client";
 
+import { Building2, Ghost, LayoutGrid, Rows3, Search, Send, ShieldAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ServiceCard } from "@/components/service-card";
+import { type AnyService, isEnriched } from "@/components/service-bits";
+import { ServiceTable } from "@/components/service-table";
 import { CATEGORIES, CATEGORY_LABEL } from "@/lib/categories";
-import type { Category, Risk, Service, ServiceSummary } from "@/lib/types";
+import type { Category, Risk } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-type AnyService = ServiceSummary | Service;
 type SortKey = "attention" | "emails" | "oldest" | "recent";
+type View = "table" | "cards";
 
 const SORT_LABEL: Record<SortKey, string> = {
   attention: "Needs attention",
@@ -18,13 +21,9 @@ const SORT_LABEL: Record<SortKey, string> = {
 
 const RISK_ORDER: Record<Risk, number> = { high: 0, medium: 1, low: 2 };
 
-function enriched(s: AnyService): s is Service {
-  return "category" in s;
-}
-
 /** Ghosts, then open requests, then by risk, then by email count. */
 function attentionRank(s: AnyService): number[] {
-  if (!enriched(s)) return [3, 3, -s.emailCount];
+  if (!isEnriched(s)) return [3, 3, -s.emailCount];
   const req = s.request?.status === "ghost" ? 0 : s.request?.status === "requested" ? 1 : 2;
   return [req, RISK_ORDER[s.risk], -s.emailCount];
 }
@@ -32,6 +31,17 @@ function attentionRank(s: AnyService): number[] {
 function compare(a: number[], b: number[]): number {
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i];
   return 0;
+}
+
+const SORTERS: Record<SortKey, (a: AnyService, b: AnyService) => number> = {
+  attention: (a, b) => compare(attentionRank(a), attentionRank(b)),
+  emails: (a, b) => b.emailCount - a.emailCount,
+  oldest: (a, b) => a.firstSeen - b.firstSeen,
+  recent: (a, b) => b.lastSeen - a.lastSeen,
+};
+
+export function sortByAttention<T extends AnyService>(services: T[]): T[] {
+  return [...services].sort(SORTERS.attention);
 }
 
 function Chip({
@@ -49,14 +59,52 @@ function Chip({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "h-7 shrink-0 rounded-full border px-3 text-xs font-medium transition-colors",
+        "h-8 shrink-0 rounded-full px-3.5 text-xs font-medium transition-colors",
         active
-          ? "border-foreground bg-foreground text-background"
-          : "border-border bg-background hover:bg-muted",
+          ? "bg-foreground text-background"
+          : "border border-border bg-card text-foreground/80 hover:bg-muted",
       )}
     >
       {children}
     </button>
+  );
+}
+
+export function StatCards({ services }: { services: AnyService[] }) {
+  const full = services.filter(isEnriched);
+  const stats = [
+    { label: "Companies found", value: services.length, icon: Building2 },
+    { label: "High risk", value: full.filter((s) => s.risk === "high").length, icon: ShieldAlert },
+    { label: "Requests sent", value: full.filter((s) => s.request).length, icon: Send },
+    {
+      label: "Ghosts caught",
+      value: full.filter((s) => s.request?.status === "ghost").length,
+      icon: Ghost,
+      alert: true,
+    },
+  ];
+  return (
+    <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {stats.map((s) => (
+        <div
+          key={s.label}
+          className="shadow-soft flex flex-col gap-3 rounded-2xl border border-border/70 bg-card p-4"
+        >
+          <dt className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span
+              className={cn(
+                "flex size-7 items-center justify-center rounded-lg bg-muted",
+                s.alert && s.value > 0 && "bg-red-50 text-red-700",
+              )}
+            >
+              <s.icon className="size-4" aria-hidden />
+            </span>
+            {s.label}
+          </dt>
+          <dd className="text-3xl font-semibold tabular-nums">{s.value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -65,78 +113,99 @@ export function DataMap({ services, now }: { services: AnyService[]; now: number
   const [category, setCategory] = useState<Category | "all">("all");
   const [risk, setRisk] = useState<Risk | "all">("all");
   const [sort, setSort] = useState<SortKey>("attention");
-
-  const stats = useMemo(() => {
-    const full = services.filter(enriched);
-    return [
-      { label: "Companies found", value: services.length },
-      { label: "High risk", value: full.filter((s) => s.risk === "high").length },
-      { label: "Requests sent", value: full.filter((s) => s.request).length },
-      { label: "Ghosts caught", value: full.filter((s) => s.request?.status === "ghost").length },
-    ];
-  }, [services]);
+  const [view, setView] = useState<View>("table");
 
   const counts = useMemo(() => {
     const c = Object.fromEntries(CATEGORIES.map((k) => [k, 0])) as Record<Category, number>;
-    for (const s of services) if (enriched(s)) c[s.category] += 1;
+    for (const s of services) if (isEnriched(s)) c[s.category] += 1;
     return c;
   }, [services]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = services.filter((s) => {
-      if (q && !s.displayName.toLowerCase().includes(q) && !s.domain.includes(q)) return false;
-      if (category !== "all" && (!enriched(s) || s.category !== category)) return false;
-      if (risk !== "all" && (!enriched(s) || s.risk !== risk)) return false;
-      return true;
-    });
-    const by: Record<SortKey, (a: AnyService, b: AnyService) => number> = {
-      attention: (a, b) => compare(attentionRank(a), attentionRank(b)),
-      emails: (a, b) => b.emailCount - a.emailCount,
-      oldest: (a, b) => a.firstSeen - b.firstSeen,
-      recent: (a, b) => b.lastSeen - a.lastSeen,
-    };
-    return list.sort(by[sort]);
+    return services
+      .filter((s) => {
+        if (q && !s.displayName.toLowerCase().includes(q) && !s.domain.includes(q)) return false;
+        if (category !== "all" && (!isEnriched(s) || s.category !== category)) return false;
+        if (risk !== "all" && (!isEnriched(s) || s.risk !== risk)) return false;
+        return true;
+      })
+      .sort(SORTERS[sort]);
   }, [services, query, category, risk, sort]);
+
+  const cards = (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {visible.map((s) => (
+        <ServiceCard key={s.domain} service={s} now={now} />
+      ))}
+    </div>
+  );
 
   return (
     <div className="flex flex-col gap-5">
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {stats.map((s) => (
-          <div key={s.label} className="rounded-xl bg-muted p-4">
-            <dt className="text-xs text-muted-foreground">{s.label}</dt>
-            <dd className="font-heading text-2xl font-semibold">{s.value}</dd>
-          </div>
-        ))}
-      </dl>
+      <StatCards services={services} />
 
-      <div className="flex flex-col gap-3">
+      <div className="shadow-soft flex flex-col gap-3 rounded-2xl border border-border/70 bg-card p-3">
         <div className="flex flex-col gap-2 sm:flex-row">
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search companies"
-            aria-label="Search companies"
-            className="h-9 flex-1 rounded-lg border border-border bg-background px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-          />
-          <select
-            value={sort}
-            onChange={(e) => setSort(e.target.value as SortKey)}
-            aria-label="Sort by"
-            className="h-9 rounded-lg border border-border bg-background px-2 text-sm"
-          >
-            {(Object.keys(SORT_LABEL) as SortKey[]).map((k) => (
-              <option key={k} value={k}>
-                {SORT_LABEL[k]}
-              </option>
-            ))}
-          </select>
+          <label className="relative flex-1">
+            <span className="sr-only">Search companies</span>
+            <Search
+              aria-hidden
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Find a company…"
+              className="h-10 w-full rounded-full border border-border bg-background pr-4 pl-10 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            />
+          </label>
+          <div className="flex gap-2">
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as SortKey)}
+              aria-label="Sort by"
+              className="h-10 flex-1 rounded-full border border-border bg-background px-4 text-sm sm:flex-none"
+            >
+              {(Object.keys(SORT_LABEL) as SortKey[]).map((k) => (
+                <option key={k} value={k}>
+                  {SORT_LABEL[k]}
+                </option>
+              ))}
+            </select>
+            <div
+              role="group"
+              aria-label="View"
+              className="hidden h-10 items-center rounded-full border border-border bg-background p-1 md:flex"
+            >
+              {(
+                [
+                  ["table", Rows3, "Table"],
+                  ["cards", LayoutGrid, "Cards"],
+                ] as const
+              ).map(([v, Icon, label]) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setView(v)}
+                  aria-pressed={view === v}
+                  aria-label={`${label} view`}
+                  className={cn(
+                    "flex h-8 w-9 items-center justify-center rounded-full transition-colors",
+                    view === v ? "bg-foreground text-background" : "hover:bg-muted",
+                  )}
+                >
+                  <Icon className="size-4" aria-hidden />
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+        <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-0.5 sm:flex-wrap">
           <Chip active={category === "all"} onClick={() => setCategory("all")}>
-            All
+            All · {services.length}
           </Chip>
           {CATEGORIES.filter((c) => counts[c] > 0).map((c) => (
             <Chip key={c} active={category === c} onClick={() => setCategory(c)}>
@@ -146,7 +215,7 @@ export function DataMap({ services, now }: { services: AnyService[]; now: number
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground">Risk</span>
+          <span className="px-1 text-xs text-muted-foreground">Risk</span>
           {(["all", "high", "medium", "low"] as const).map((r) => (
             <Chip key={r} active={risk === r} onClick={() => setRisk(r)}>
               {r === "all" ? "Any" : r[0].toUpperCase() + r.slice(1)}
@@ -161,15 +230,19 @@ export function DataMap({ services, now }: { services: AnyService[]; now: number
       </p>
 
       {visible.length === 0 ? (
-        <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
+        <p className="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground">
           No companies match these filters.
         </p>
+      ) : view === "table" ? (
+        <>
+          {/* Phones always get cards: the table needs width. */}
+          <div className="hidden md:block">
+            <ServiceTable services={visible} now={now} />
+          </div>
+          <div className="md:hidden">{cards}</div>
+        </>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {visible.map((s) => (
-            <ServiceCard key={s.domain} service={s} now={now} />
-          ))}
-        </div>
+        cards
       )}
     </div>
   );
