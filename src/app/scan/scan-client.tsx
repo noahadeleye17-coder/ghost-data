@@ -19,6 +19,7 @@ import {
 import {
   classify,
   clearScanData,
+  deleteEverything,
   getServerSnapshot,
   getSnapshot,
   runScan,
@@ -52,11 +53,37 @@ export function ScanClient({ email, name }: { email: string | null; name: string
           <span aria-hidden className="size-2 rounded-full bg-emerald-500" />
           {email ? `Connected as ${email}` : "Connected"}
         </span>
-        <form action={disconnect} onSubmit={clearScanData}>
-          <Button type="submit" variant="ghost" size="sm" className="rounded-full">
-            Disconnect
-          </Button>
-        </form>
+        <div className="flex flex-wrap gap-1">
+          {/* Keeps your requests on this device so ghost detection works next time. */}
+          <form action={disconnect} onSubmit={clearScanData}>
+            <Button type="submit" variant="ghost" size="sm" className="rounded-full">
+              Disconnect
+            </Button>
+          </form>
+          <form
+            action={disconnect}
+            onSubmit={(e) => {
+              if (
+                !confirm(
+                  "Delete everything Ghost Data has stored about you, including your requests and ghost evidence? This can't be undone.",
+                )
+              ) {
+                e.preventDefault();
+                return;
+              }
+              deleteEverything();
+            }}
+          >
+            <Button
+              type="submit"
+              variant="ghost"
+              size="sm"
+              className="rounded-full text-destructive hover:text-destructive"
+            >
+              Delete my Ghost Data account
+            </Button>
+          </form>
+        </div>
       </div>
 
       {(scan.kind === "idle" || scan.kind === "error") && (

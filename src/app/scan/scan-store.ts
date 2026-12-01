@@ -104,6 +104,12 @@ export function clearScanData() {
   listeners.forEach((l) => l());
 }
 
+/** "Delete my Ghost Data account": scan results, AI labels and every request and its evidence. */
+export function deleteEverything() {
+  clearScanData();
+  inboxRequests.clear();
+}
+
 class ReauthError extends Error {}
 
 async function postJson<T>(url: string, body?: unknown): Promise<T> {

@@ -59,7 +59,7 @@ const PROMISES = [
   {
     icon: EyeOff,
     title: "Metadata only",
-    body: "Google only lets us see the sender and date of your emails. We can't read what they say.",
+    body: "Google only gives us email headers, never what your emails say. We use the sender and date, and subjects only as ghost evidence.",
   },
   {
     icon: Hand,
@@ -74,7 +74,7 @@ const PROMISES = [
   {
     icon: Database,
     title: "We keep the minimum",
-    body: "Company domains, names, dates and counts. The AI only ever sees domains and sender names.",
+    body: "Company names, dates and counts, kept on your own device, not our servers. The AI only ever sees company domains and names.",
   },
   {
     icon: Trash2,
