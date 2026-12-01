@@ -13,11 +13,31 @@ import type { ScannedMessage } from "./types";
 
 const API = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
 
-/** How many message fetches run at once. Keeps us under Gmail's per-user rate limit. */
-const CONCURRENCY = 10;
-const MAX_RETRIES = 3;
+/**
+ * How many message fetches run at once. Gmail allows ~250 quota units per user
+ * per second and each get costs 5, and it also caps concurrent requests per user.
+ */
+const CONCURRENCY = 5;
+const MAX_RETRIES = 5;
+
+/** Gmail signals "slow down" with 403 as well as 429, using these reasons. */
+const RATE_LIMIT_REASONS = new Set(["rateLimitExceeded", "userRateLimitExceeded"]);
 
 export class GmailAuthError extends Error {}
+
+async function errorDetails(res: Response): Promise<{ reason: string; message: string }> {
+  try {
+    const body = (await res.clone().json()) as {
+      error?: { errors?: { reason?: string }[]; status?: string; message?: string };
+    };
+    return {
+      reason: body.error?.errors?.[0]?.reason ?? body.error?.status ?? "unknown",
+      message: body.error?.message ?? "",
+    };
+  } catch {
+    return { reason: "unknown", message: "" };
+  }
+}
 
 async function gmailFetch(url: string, accessToken: string): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
@@ -25,11 +45,23 @@ async function gmailFetch(url: string, accessToken: string): Promise<Response> {
       headers: { Authorization: `Bearer ${accessToken}` },
       cache: "no-store",
     });
+    if (res.ok || res.status === 404) return res;
     if (res.status === 401) throw new GmailAuthError("Gmail access expired");
-    const retryable = res.status === 429 || res.status >= 500;
-    if (!retryable || attempt >= MAX_RETRIES) return res;
-    // Back off: 0.5s, 1s, 2s (plus a little jitter).
-    await new Promise((r) => setTimeout(r, 500 * 2 ** attempt + Math.random() * 250));
+
+    const { reason, message } = await errorDetails(res);
+    const retryable =
+      res.status === 429 ||
+      res.status >= 500 ||
+      (res.status === 403 && RATE_LIMIT_REASONS.has(reason));
+    if (!retryable || attempt >= MAX_RETRIES) {
+      console.error(`Gmail ${res.status} (${reason}) after ${attempt + 1} tries: ${message}`);
+      return res;
+    }
+
+    // Honour Retry-After if Gmail sends it, else back off 1s, 2s, 4s, 8s... plus jitter.
+    const retryAfter = Number(res.headers.get("retry-after"));
+    const delay = retryAfter > 0 ? retryAfter * 1000 : 1000 * 2 ** attempt;
+    await new Promise((r) => setTimeout(r, delay + Math.random() * 300));
   }
 }
 

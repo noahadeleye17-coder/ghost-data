@@ -13,7 +13,13 @@ type State =
   | { kind: "idle" }
   | { kind: "listing" }
   | { kind: "fetching"; done: number; total: number }
-  | { kind: "done"; services: ServiceSummary[]; scanned: number; finishedAt: number }
+  | {
+      kind: "done";
+      services: ServiceSummary[];
+      scanned: number;
+      partial: boolean;
+      finishedAt: number;
+    }
   | { kind: "reauth" }
   | { kind: "error"; message: string };
 
@@ -30,6 +36,17 @@ async function postJson<T>(url: string, body?: unknown): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/** Fetch one batch, retrying once after a pause if Gmail is having a moment. */
+async function fetchBatch(ids: string[]) {
+  try {
+    return await postJson<{ messages: ScannedMessage[] }>("/api/scan/messages", { ids });
+  } catch (err) {
+    if (err instanceof ReauthError) throw err;
+    await new Promise((r) => setTimeout(r, 3000));
+    return postJson<{ messages: ScannedMessage[] }>("/api/scan/messages", { ids });
+  }
+}
+
 export function ScanClient({ email }: { email: string | null }) {
   const [state, setState] = useState<State>({ kind: "idle" });
   const busy = state.kind === "listing" || state.kind === "fetching";
@@ -42,19 +59,28 @@ export function ScanClient({ email }: { email: string | null }) {
       setState({ kind: "fetching", done: 0, total: ids.length });
 
       // One batch at a time keeps us well inside Gmail's per-user rate limit.
+      let scanned = 0;
+      let partial = false;
       for (let i = 0; i < ids.length; i += MAX_BATCH) {
         const batch = ids.slice(i, i + MAX_BATCH);
-        const res = await postJson<{ messages: ScannedMessage[] }>("/api/scan/messages", {
-          ids: batch,
-        });
-        messages.push(...res.messages);
-        setState({ kind: "fetching", done: i + batch.length, total: ids.length });
+        try {
+          const res = await fetchBatch(batch);
+          messages.push(...res.messages);
+        } catch (err) {
+          // If Gmail stops us part-way, show what we have rather than nothing.
+          if (err instanceof ReauthError || scanned === 0) throw err;
+          partial = true;
+          break;
+        }
+        scanned += batch.length;
+        setState({ kind: "fetching", done: scanned, total: ids.length });
       }
 
       setState({
         kind: "done",
         services: groupByDomain(messages),
-        scanned: ids.length,
+        scanned,
+        partial,
         finishedAt: Date.now(),
       });
     } catch (err) {
@@ -116,7 +142,13 @@ export function ScanClient({ email }: { email: string | null }) {
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <p className="text-sm">
               Found <strong>{state.services.length}</strong> companies across{" "}
-              {state.scanned} emails.
+              your {state.scanned} most recent emails.
+              {state.partial && (
+                <span className="block text-muted-foreground">
+                  Gmail asked us to slow down, so this is a partial scan. Re-scan in a minute to
+                  see more.
+                </span>
+              )}
             </p>
             <Button variant="outline" size="sm" onClick={runScan}>
               Re-scan
