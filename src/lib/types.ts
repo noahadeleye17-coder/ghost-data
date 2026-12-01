@@ -11,6 +11,15 @@ export type Risk = "high" | "medium" | "low";
 
 export type RequestStatus = "requested" | "confirmed_deleted" | "ghost";
 
+/** What Gemini tells us about one sender domain. */
+export interface Classification {
+  domain: string;
+  /** Clean brand name, e.g. "Micro1" instead of "support". */
+  name: string;
+  category: Category;
+  confidence: "high" | "low";
+}
+
 /** One email, reduced to the minimum we need. No subject, no body. */
 export interface ScannedMessage {
   domain: string;
@@ -23,6 +32,8 @@ export interface ScannedMessage {
 export interface ServiceSummary {
   domain: string;
   displayName: string;
+  /** Up to 3 most common sender names for this domain, most common first. */
+  senderNames: string[];
   emailCount: number;
   firstSeen: number;
   lastSeen: number;

@@ -52,7 +52,10 @@ export function isPersonalDomain(domain: string): boolean {
 
 /** Group messages into one summary per sender domain, busiest first. */
 export function groupByDomain(messages: ScannedMessage[]): ServiceSummary[] {
-  const byDomain = new Map<string, ServiceSummary & { names: Map<string, number> }>();
+  const byDomain = new Map<
+    string,
+    Omit<ServiceSummary, "senderNames"> & { names: Map<string, number> }
+  >();
 
   for (const m of messages) {
     const existing = byDomain.get(m.domain);
@@ -74,10 +77,13 @@ export function groupByDomain(messages: ScannedMessage[]): ServiceSummary[] {
   }
 
   return [...byDomain.values()]
-    .map(({ names, ...summary }) => ({
-      ...summary,
+    .map(({ names, ...summary }) => {
+      const senderNames = [...names.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3)
+        .map(([name]) => name);
       // The most common sender name is usually the brand name.
-      displayName: [...names.entries()].sort((a, b) => b[1] - a[1])[0][0],
-    }))
+      return { ...summary, displayName: senderNames[0], senderNames };
+    })
     .sort((a, b) => b.emailCount - a.emailCount);
 }

@@ -1,4 +1,5 @@
-import type { Category, Risk, Service } from "@/lib/types";
+import { CATEGORY_PROFILE } from "@/lib/categories";
+import type { Category, Service } from "@/lib/types";
 
 /*
  * Seeded inbox for demo mode.
@@ -10,26 +11,6 @@ import type { Category, Risk, Service } from "@/lib/types";
  */
 
 const DAY = 24 * 60 * 60 * 1000;
-
-const DATA_BY_CATEGORY: Record<Category, string[]> = {
-  fintech: ["Name", "Email", "Phone number", "BVN", "Bank details", "Phone contacts"],
-  betting: ["Name", "Email", "Phone number", "Date of birth", "Payment info"],
-  shopping: ["Name", "Email", "Phone number", "Home address", "Payment info"],
-  social: ["Name", "Email", "Phone number", "Photos", "Contacts"],
-  education: ["Name", "Email", "Phone number", "School records"],
-  newsletter: ["Email"],
-  other: ["Name", "Email", "Phone number"],
-};
-
-const RISK_BY_CATEGORY: Record<Category, Risk> = {
-  fintech: "high",
-  betting: "high",
-  shopping: "medium",
-  social: "medium",
-  education: "medium",
-  newsletter: "low",
-  other: "medium",
-};
 
 interface SeedRequest {
   sentDaysAgo: number;
@@ -136,12 +117,12 @@ export function getDemoServices(now: number = Date.now()): Service[] {
     const service: Service = {
       domain,
       displayName: name,
+      senderNames: [name],
       emailCount,
       firstSeen: daysAgo(first),
       lastSeen: daysAgo(last),
       category,
-      risk: RISK_BY_CATEGORY[category],
-      estDataHeld: DATA_BY_CATEGORY[category],
+      ...CATEGORY_PROFILE[category],
     };
     if (req) {
       service.request = {
