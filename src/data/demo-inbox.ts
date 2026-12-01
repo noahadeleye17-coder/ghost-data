@@ -138,3 +138,8 @@ export function getDemoServices(now: number = Date.now()): Service[] {
     return service;
   });
 }
+
+/** Look up a demo company by domain, or null if it isn't one. */
+export function findDemoService(domain: string): Service | null {
+  return getDemoServices().find((s) => s.domain === domain) ?? null;
+}

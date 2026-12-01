@@ -20,12 +20,17 @@ export interface Classification {
   confidence: "high" | "low";
 }
 
-/** One email, reduced to the minimum we need. No subject, no body. */
+/** One email, reduced to the minimum we need. No body, ever. */
 export interface ScannedMessage {
   domain: string;
   senderName: string;
   /** Epoch milliseconds, from Gmail's internalDate. */
   receivedAt: number;
+  /**
+   * Only set for possible ghost evidence: mail from a company the user asked
+   * to delete their data, received after the request. Otherwise never returned.
+   */
+  evidence?: { sender: string; subject: string };
 }
 
 /** A company/service, built by grouping messages by sender domain. */
@@ -45,10 +50,20 @@ export interface GhostEvidence {
   receivedAt: number;
 }
 
+/** Enough to keep showing a company after it stops appearing in scans. */
+export type CompanySnapshot = Pick<
+  Service,
+  "displayName" | "category" | "emailCount" | "firstSeen" | "lastSeen"
+>;
+
 export interface DeletionRequest {
   sentAt: number;
   status: RequestStatus;
+  /** When the user said the company confirmed deletion. */
+  confirmedAt?: number;
   ghostEvidence: GhostEvidence[];
+  /** Saved when the request is made. Demo seeds don't need one. */
+  company?: CompanySnapshot;
 }
 
 /** A service with the AI-derived fields filled in (demo data has these pre-set). */

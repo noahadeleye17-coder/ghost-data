@@ -1,5 +1,6 @@
 import { formatDate, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { RequestControls } from "./request-actions";
 import {
   type AnyService,
   Avatar,
@@ -86,10 +87,14 @@ export function ServiceCard({ service, now }: { service: AnyService; now: number
       {request && !isGhost && (
         <p className="text-xs text-muted-foreground">
           Deletion requested {formatDate(request.sentAt)}
+          {request.confirmedAt && ` · confirmed ${formatDate(request.confirmedAt)}`}
         </p>
       )}
 
       <GhostEvidence service={service} />
+      <div className="mt-auto">
+        <RequestControls service={service} />
+      </div>
     </article>
   );
 }

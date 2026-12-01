@@ -3,12 +3,19 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { connectGmail, disconnect } from "@/app/actions";
 import { DataMap } from "@/components/data-map";
+import { RequestActionsProvider } from "@/components/request-actions";
 import { Check } from "lucide-react";
 import { GhostMark } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Progress } from "@/components/ui/progress";
 import { enrich } from "@/lib/categories";
+import {
+  inboxRequests,
+  missingRequested,
+  useRequests,
+  withRequests,
+} from "@/lib/request-store";
 import {
   classify,
   clearScanData,
@@ -18,18 +25,22 @@ import {
   subscribe,
 } from "./scan-store";
 
-export function ScanClient({ email }: { email: string | null }) {
+export function ScanClient({ email, name }: { email: string | null; name: string | null }) {
   const { scan, classes, classifying } = useSyncExternalStore(
     subscribe,
     getSnapshot,
     getServerSnapshot,
   );
+  const requests = useRequests(inboxRequests);
   const busy = scan.kind === "listing" || scan.kind === "fetching";
 
   const services = useMemo(() => {
     if (scan.kind !== "done") return [];
-    return scan.summaries.map((s) => (classes[s.domain] ? enrich(s, classes[s.domain]) : s));
-  }, [scan, classes]);
+    const all = scan.summaries.map((s) => (classes[s.domain] ? enrich(s, classes[s.domain]) : s));
+    const scanned = new Set(scan.summaries.map((s) => s.domain));
+    return [...withRequests(all, requests), ...missingRequested(requests, scanned)];
+  }, [scan, classes, requests]);
+  const user = useMemo(() => ({ name, email }), [name, email]);
 
   const unclassified =
     scan.kind === "done" ? scan.summaries.filter((s) => !classes[s.domain]) : [];
@@ -67,7 +78,7 @@ export function ScanClient({ email }: { email: string | null }) {
             <p className="text-sm text-destructive">Something went wrong: {scan.message}</p>
           )}
           <ul className="flex flex-wrap justify-center gap-2 text-xs text-muted-foreground">
-            <li className="rounded-full bg-muted px-3 py-1">No subjects</li>
+            <li className="rounded-full bg-muted px-3 py-1">Subjects only as ghost proof</li>
             <li className="rounded-full bg-muted px-3 py-1">No message content</li>
             <li className="rounded-full bg-muted px-3 py-1">Nothing sent without you</li>
           </ul>
@@ -121,7 +132,9 @@ export function ScanClient({ email }: { email: string | null }) {
               Re-scan
             </Button>
           </div>
-          <DataMap services={services} now={scan.finishedAt} />
+          <RequestActionsProvider store={inboxRequests} user={user}>
+            <DataMap services={services} now={scan.finishedAt} />
+          </RequestActionsProvider>
         </div>
       )}
     </div>

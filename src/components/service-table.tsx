@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { Fragment, useState } from "react";
 import { formatDate, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { RequestControls } from "./request-actions";
 import { GhostEvidence } from "./service-card";
 import {
   type AnyService,
@@ -112,7 +113,7 @@ export function ServiceTable({
                   <tr className={cn(isGhost && "bg-red-50/60")}>
                     <td colSpan={7} className="px-4 pb-4">
                       <div className="flex flex-col gap-3 rounded-xl bg-muted/50 p-4 text-xs sm:flex-row sm:gap-8">
-                        <dl className="grid shrink-0 grid-cols-2 gap-x-6 gap-y-2">
+                        <dl className="grid shrink-0 grid-cols-2 content-start gap-x-6 gap-y-2">
                           <dt className="text-muted-foreground">First seen</dt>
                           <dd>{formatDate(s.firstSeen)}</dd>
                           <dt className="text-muted-foreground">Emails</dt>
@@ -121,6 +122,12 @@ export function ServiceTable({
                             <>
                               <dt className="text-muted-foreground">Requested</dt>
                               <dd>{formatDate(full.request.sentAt)}</dd>
+                            </>
+                          )}
+                          {full?.request?.confirmedAt && (
+                            <>
+                              <dt className="text-muted-foreground">Confirmed</dt>
+                              <dd>{formatDate(full.request.confirmedAt)}</dd>
                             </>
                           )}
                         </dl>
@@ -132,6 +139,7 @@ export function ServiceTable({
                             </div>
                           )}
                           <GhostEvidence service={s} />
+                          <RequestControls service={s} />
                         </div>
                       </div>
                     </td>

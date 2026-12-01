@@ -48,5 +48,5 @@ async function ScanGate() {
     );
   }
 
-  return <ScanClient email={session.user?.email ?? null} />;
+  return <ScanClient email={session.user?.email ?? null} name={session.user?.name ?? null} />;
 }

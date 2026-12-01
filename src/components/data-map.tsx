@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, Ghost, LayoutGrid, Rows3, Search, Send, ShieldAlert } from "lucide-react";
+import { Building2, CircleCheck, Ghost, LayoutGrid, Rows3, Search, Send } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ServiceCard } from "@/components/service-card";
 import { type AnyService, isEnriched } from "@/components/service-bits";
@@ -74,8 +74,12 @@ export function StatCards({ services }: { services: AnyService[] }) {
   const full = services.filter(isEnriched);
   const stats = [
     { label: "Companies found", value: services.length, icon: Building2 },
-    { label: "High risk", value: full.filter((s) => s.risk === "high").length, icon: ShieldAlert },
     { label: "Requests sent", value: full.filter((s) => s.request).length, icon: Send },
+    {
+      label: "Confirmed deleted",
+      value: full.filter((s) => s.request?.status === "confirmed_deleted").length,
+      icon: CircleCheck,
+    },
     {
       label: "Ghosts caught",
       value: full.filter((s) => s.request?.status === "ghost").length,

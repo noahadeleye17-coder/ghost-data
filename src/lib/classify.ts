@@ -1,7 +1,8 @@
 import "server-only";
-import { ApiError, GoogleGenAI } from "@google/genai";
+import type { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import { CATEGORIES } from "./categories";
+import { geminiClient, geminiModels, isBusy } from "./gemini";
 import type { Classification } from "./types";
 
 /*
@@ -23,14 +24,6 @@ export interface ClassifyInput {
 
 /** Domains per Gemini call. Keeps prompts small and calls few (free tier limits). */
 const CHUNK_SIZE = 50;
-
-/** Tried in order. If one is busy (503) or rate-limited (429), move to the next. */
-function models(): string[] {
-  return (process.env.GEMINI_MODELS ?? "gemini-3.8-flash,gemini-3.5-flash,gemini-3.5-flash-lite")
-    .split(",")
-    .map((m) => m.trim())
-    .filter(Boolean);
-}
 
 /** Survives between requests on a warm server. The browser keeps its own cache too. */
 const cache = new Map<string, Classification>();
@@ -87,17 +80,13 @@ function fallback(input: ClassifyInput): Classification {
   return { domain: input.domain, name: input.senderNames[0] ?? input.domain, category: "other", confidence: "low" };
 }
 
-function isBusy(err: unknown): boolean {
-  return err instanceof ApiError && (err.status === 429 || err.status === 503 || err.status === 500);
-}
-
 async function classifyChunk(ai: GoogleGenAI, chunk: ClassifyInput[]): Promise<Classification[]> {
   const prompt = JSON.stringify(
     chunk.map((c) => ({ domain: c.domain, senderNames: c.senderNames })),
   );
 
   let lastError: unknown;
-  for (const model of models()) {
+  for (const model of geminiModels()) {
     try {
       const res = await ai.models.generateContent({
         model,
@@ -149,13 +138,9 @@ export async function classifyDomains(inputs: ClassifyInput[]): Promise<Classifi
   }
   if (todo.length === 0) return results;
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    console.error("GEMINI_API_KEY is not set");
-    return [...results, ...todo.map(fallback)];
-  }
+  const ai = geminiClient();
+  if (!ai) return [...results, ...todo.map(fallback)];
 
-  const ai = new GoogleGenAI({ apiKey });
   // One chunk at a time to stay inside free-tier requests-per-minute.
   for (let i = 0; i < todo.length; i += CHUNK_SIZE) {
     const classified = await classifyChunk(ai, todo.slice(i, i + CHUNK_SIZE));
