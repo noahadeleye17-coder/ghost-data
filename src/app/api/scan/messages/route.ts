@@ -8,6 +8,16 @@ const Body = z.object({
     .array(z.string().regex(/^[A-Za-z0-9]{1,64}$/))
     .min(1)
     .max(MAX_BATCH),
+  /** Companies the user asked to delete their data, and when. See applyEvidence. */
+  watch: z
+    .array(
+      z.object({
+        domain: z.string().min(3).max(253),
+        since: z.number().int().nonnegative(),
+      }),
+    )
+    .max(500)
+    .default([]),
 });
 
 /** Step 2 of a scan: fetch sender + date for one batch of message IDs. */
@@ -19,7 +29,8 @@ export async function POST(req: Request) {
   if (!parsed.success) return Response.json({ error: "bad_request" }, { status: 400 });
 
   try {
-    const messages = await getMessages(parsed.data.ids, token);
+    const watch = new Map(parsed.data.watch.map((w) => [w.domain, w.since]));
+    const messages = await getMessages(parsed.data.ids, token, watch);
     return Response.json({ messages });
   } catch (err) {
     if (err instanceof GmailAuthError) {

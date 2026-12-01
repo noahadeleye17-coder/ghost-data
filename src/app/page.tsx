@@ -41,7 +41,7 @@ const STEPS = [
   {
     icon: Mail,
     title: "Connect Gmail",
-    body: "Sign in with Google. We can see who emailed you and when. Never the subject, never the message.",
+    body: "Sign in with Google. We see who emailed you and when. Never the message, and subjects only from companies you asked to delete your data.",
   },
   {
     icon: MapIcon,

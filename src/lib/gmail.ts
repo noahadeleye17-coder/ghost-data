@@ -7,8 +7,11 @@ import type { ScannedMessage } from "./types";
  *
  * Notes on that scope:
  * - `q` search is not allowed, so we list recent IDs and filter in code.
- * - We only ever ask for the From header. Dates come from internalDate,
- *   which is more reliable than the Date header. No subjects, no bodies.
+ * - We ask for the From and Subject headers. Dates come from internalDate,
+ *   which is more reliable than the Date header. Never bodies.
+ * - Subjects are dropped here on the server unless the email is possible
+ *   ghost evidence: from a company the user asked to delete their data,
+ *   received after they asked. Everything else only ever leaves with sender + date.
  */
 
 const API = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
@@ -92,8 +95,15 @@ export async function listMessageIds(accessToken: string, max: number): Promise<
   return ids;
 }
 
-async function getMessage(id: string, accessToken: string): Promise<ScannedMessage | null> {
-  const url = `${API}/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From`;
+/** Domain -> "mail after this time (epoch ms) is ghost evidence". */
+export type WatchMap = Map<string, number>;
+
+async function getMessage(
+  id: string,
+  accessToken: string,
+  watch: WatchMap,
+): Promise<ScannedMessage | null> {
+  const url = `${API}/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`;
   const res = await gmailFetch(url, accessToken);
   // A message can be deleted between list and get. Skip it.
   if (res.status === 404) return null;
@@ -103,25 +113,41 @@ async function getMessage(id: string, accessToken: string): Promise<ScannedMessa
     internalDate?: string;
     payload?: { headers?: { name: string; value: string }[] };
   };
-  const from = body.payload?.headers?.find((h) => h.name.toLowerCase() === "from")?.value;
+  const header = (n: string) =>
+    body.payload?.headers?.find((h) => h.name.toLowerCase() === n)?.value;
+  const from = header("from");
   if (!from || !body.internalDate) return null;
 
   const { name, email } = parseFromHeader(from);
   const domain = senderDomain(email);
   if (!domain || isPersonalDomain(domain)) return null;
 
-  return { domain, senderName: name, receivedAt: Number(body.internalDate) };
+  const receivedAt = Number(body.internalDate);
+  const msg: ScannedMessage = { domain, senderName: name, receivedAt };
+
+  const since = watch.get(domain);
+  if (since !== undefined && receivedAt > since) {
+    msg.evidence = {
+      sender: `${name} <${email}>`.slice(0, 200),
+      subject: (header("subject") ?? "(no subject)").slice(0, 200),
+    };
+  }
+  return msg;
 }
 
 /** Fetch sender + date for a batch of message IDs, a few at a time. */
-export async function getMessages(ids: string[], accessToken: string): Promise<ScannedMessage[]> {
+export async function getMessages(
+  ids: string[],
+  accessToken: string,
+  watch: WatchMap = new Map(),
+): Promise<ScannedMessage[]> {
   const results: ScannedMessage[] = [];
   let next = 0;
 
   async function worker() {
     while (next < ids.length) {
       const id = ids[next++];
-      const msg = await getMessage(id, accessToken);
+      const msg = await getMessage(id, accessToken, watch);
       if (msg) results.push(msg);
     }
   }

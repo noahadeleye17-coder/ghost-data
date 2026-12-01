@@ -1,5 +1,7 @@
 "use client";
 
+import { type Watch, watchList } from "@/lib/ghosts";
+import { inboxRequests } from "@/lib/request-store";
 import { MAX_BATCH } from "@/lib/scan-config";
 import { groupByDomain } from "@/lib/senders";
 import type { Classification, ScannedMessage, ServiceSummary } from "@/lib/types";
@@ -12,6 +14,7 @@ import type { Classification, ScannedMessage, ServiceSummary } from "@/lib/types
  * Storage, all on this device only and cleared by Disconnect:
  * - sessionStorage: the last scan's results (this tab only)
  * - localStorage: Gemini's answer per domain, so re-scans don't re-ask
+ * Deletion requests live in their own store (src/lib/request-store.ts).
  */
 
 export type ScanState =
@@ -115,14 +118,21 @@ async function postJson<T>(url: string, body?: unknown): Promise<T> {
 }
 
 /** Fetch one batch, retrying once after a pause if Gmail is having a moment. */
-async function fetchBatch(ids: string[]) {
+async function fetchBatch(ids: string[], watch: Watch[]) {
+  const body = { ids, watch };
   try {
-    return await postJson<{ messages: ScannedMessage[] }>("/api/scan/messages", { ids });
+    return await postJson<{ messages: ScannedMessage[] }>("/api/scan/messages", body);
   } catch (err) {
     if (err instanceof ReauthError) throw err;
     await new Promise((r) => setTimeout(r, 3000));
-    return postJson<{ messages: ScannedMessage[] }>("/api/scan/messages", { ids });
+    return postJson<{ messages: ScannedMessage[] }>("/api/scan/messages", body);
   }
+}
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
 }
 
 export async function runScan() {
@@ -131,27 +141,45 @@ export async function runScan() {
 
   set({ scan: { kind: "listing" } });
   try {
-    const { ids, listed } = await postJson<{ ids: string[]; listed: number }>("/api/scan/ids");
+    const { ids, recent, listed } = await postJson<{
+      ids: string[];
+      recent: string[];
+      listed: number;
+    }>("/api/scan/ids");
+    const watch = watchList(inboxRequests.getSnapshot());
     const messages: ScannedMessage[] = [];
+    const read = new Set<string>();
+    const unread = () => ids.filter((id) => !read.has(id));
     set({ scan: { kind: "fetching", done: 0, total: ids.length } });
 
-    // One batch at a time keeps us well inside Gmail's per-user rate limit.
-    let scanned = 0;
-    let partial = false;
-    for (let i = 0; i < ids.length; i += MAX_BATCH) {
-      const batch = ids.slice(i, i + MAX_BATCH);
-      try {
-        const res = await fetchBatch(batch);
-        messages.push(...res.messages);
-      } catch (err) {
-        // If Gmail stops us part-way, show what we have rather than nothing.
-        if (err instanceof ReauthError || scanned === 0) throw err;
-        partial = true;
-        break;
-      }
-      scanned += batch.length;
-      set({ scan: { kind: "fetching", done: scanned, total: ids.length } });
+    async function readBatch(batch: string[]) {
+      const res = await fetchBatch(batch, watch);
+      messages.push(...res.messages);
+      for (const id of batch) read.add(id);
+      set({ scan: { kind: "fetching", done: read.size, total: read.size + unread().length } });
+      return res.messages;
     }
+
+    // One batch at a time keeps us well inside Gmail's per-user rate limit.
+    let partial = false;
+    try {
+      // Ghost check: read every recent email (not a sample) back to the oldest request.
+      if (watch.length > 0) {
+        const oldest = Math.min(...watch.map((w) => w.since));
+        for (let i = 0; i < recent.length; i += MAX_BATCH) {
+          const got = await readBatch(recent.slice(i, i + MAX_BATCH));
+          // Gmail lists newest first, so once we've reached back past the oldest request we're done.
+          if (got.some((m) => m.receivedAt <= oldest)) break;
+        }
+      }
+      for (const batch of chunk(unread(), MAX_BATCH)) await readBatch(batch);
+    } catch (err) {
+      // If Gmail stops us part-way, show what we have rather than nothing.
+      if (err instanceof ReauthError || read.size === 0) throw err;
+      partial = true;
+    }
+    const scanned = read.size;
+    inboxRequests.addEvidence(messages);
 
     const summaries = groupByDomain(messages);
     set({
