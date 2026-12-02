@@ -7,6 +7,7 @@ import {
   Map as MapIcon,
   Scale,
   Send,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import Link from "next/link";
@@ -74,7 +75,12 @@ const PROMISES = [
   {
     icon: Database,
     title: "We keep the minimum",
-    body: "Company domains, names, dates and counts. The AI only ever sees domains and sender names.",
+    body: "No email addresses. We only store companies you've asked to delete your data, under an anonymous id.",
+  },
+  {
+    icon: Sparkles,
+    title: "AI sees almost nothing",
+    body: "Google's Gemini only sees company domains and sender names, never your emails or address. Its free tier may use them to improve Google's products.",
   },
   {
     icon: Trash2,
