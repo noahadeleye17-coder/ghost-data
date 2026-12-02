@@ -8,7 +8,7 @@ and flags the "ghosts": companies that keep emailing you after you asked them to
 
 Built solo for [Slayy Hacks 2026](https://slayy-hacks.devpost.com).
 
-- **Live site:** _add the Vercel URL here_
+- **Live site:** https://ghost-data.vercel.app
 - **Try it without signing in:** open the live site and click **Try the demo**. It uses a made-up
   inbox of 40 fictional Nigerian companies, including 4 ghosts.
 

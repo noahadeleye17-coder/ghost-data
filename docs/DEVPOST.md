@@ -122,7 +122,7 @@ postgresql, vercel
 
 ## Links
 
-- Live site: _Vercel URL_ (click **Try the demo**, no sign-in needed)
+- Live site: https://ghost-data.vercel.app (click **Try the demo**, no sign-in needed)
 - GitHub: https://github.com/noahadeleye17-coder/ghost-data
 - Demo video: _YouTube or Vimeo link_
 
