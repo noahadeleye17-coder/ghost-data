@@ -65,36 +65,46 @@ async function gmailFetch(url: string, accessToken: string): Promise<Response> {
   }
 }
 
+/** One page of message IDs, newest first. */
+export async function listMessagePage(
+  accessToken: string,
+  size: number,
+  pageToken?: string,
+): Promise<{ ids: string[]; nextPageToken?: string }> {
+  const params = new URLSearchParams({
+    maxResults: String(Math.min(500, size)),
+    includeSpamTrash: "false",
+  });
+  if (pageToken) params.set("pageToken", pageToken);
+
+  const res = await gmailFetch(`${API}?${params}`, accessToken);
+  if (!res.ok) throw new Error(`Gmail list failed: ${res.status}`);
+  const body = (await res.json()) as { messages?: { id: string }[]; nextPageToken?: string };
+  return { ids: (body.messages ?? []).map((m) => m.id), nextPageToken: body.nextPageToken };
+}
+
 /** List the IDs of the user's most recent messages, newest first. */
 export async function listMessageIds(accessToken: string, max: number): Promise<string[]> {
   const ids: string[] = [];
   let pageToken: string | undefined;
-
   while (ids.length < max) {
-    const params = new URLSearchParams({
-      maxResults: String(Math.min(500, max - ids.length)),
-      includeSpamTrash: "false",
-    });
-    if (pageToken) params.set("pageToken", pageToken);
-
-    const res = await gmailFetch(`${API}?${params}`, accessToken);
-    if (!res.ok) throw new Error(`Gmail list failed: ${res.status}`);
-    const body = (await res.json()) as {
-      messages?: { id: string }[];
-      nextPageToken?: string;
-    };
-
-    ids.push(...(body.messages ?? []).map((m) => m.id));
-    pageToken = body.nextPageToken;
+    const page = await listMessagePage(accessToken, max - ids.length, pageToken);
+    ids.push(...page.ids);
+    pageToken = page.nextPageToken;
     if (!pageToken) break;
   }
-
   return ids;
 }
 
-async function getMessage(id: string, accessToken: string): Promise<ScannedMessage | null> {
-  const url = `${API}/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From`;
-  const res = await gmailFetch(url, accessToken);
+/** Fetch selected headers and the received time of one message. Null if it's gone. */
+export async function getMetadata(
+  id: string,
+  accessToken: string,
+  headers: string[],
+): Promise<{ receivedAt: number; headers: Record<string, string> } | null> {
+  const params = new URLSearchParams({ format: "metadata" });
+  for (const h of headers) params.append("metadataHeaders", h);
+  const res = await gmailFetch(`${API}/${encodeURIComponent(id)}?${params}`, accessToken);
   // A message can be deleted between list and get. Skip it.
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Gmail get failed: ${res.status}`);
@@ -103,29 +113,40 @@ async function getMessage(id: string, accessToken: string): Promise<ScannedMessa
     internalDate?: string;
     payload?: { headers?: { name: string; value: string }[] };
   };
-  const from = body.payload?.headers?.find((h) => h.name.toLowerCase() === "from")?.value;
-  if (!from || !body.internalDate) return null;
+  if (!body.internalDate) return null;
+  const out: Record<string, string> = {};
+  for (const h of body.payload?.headers ?? []) out[h.name.toLowerCase()] = h.value;
+  return { receivedAt: Number(body.internalDate), headers: out };
+}
+
+async function getMessage(id: string, accessToken: string): Promise<ScannedMessage | null> {
+  const meta = await getMetadata(id, accessToken, ["From"]);
+  const from = meta?.headers.from;
+  if (!meta || !from) return null;
 
   const { name, email } = parseFromHeader(from);
   const domain = senderDomain(email);
   if (!domain || isPersonalDomain(domain)) return null;
 
-  return { domain, senderName: name, receivedAt: Number(body.internalDate) };
+  return { domain, senderName: name, receivedAt: meta.receivedAt };
+}
+
+/** Run `fn` over `items` with a few in flight at once (Gmail rate limits). */
+export async function mapLimited<T, R>(items: T[], fn: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i]);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, items.length) }, worker));
+  return results;
 }
 
 /** Fetch sender + date for a batch of message IDs, a few at a time. */
 export async function getMessages(ids: string[], accessToken: string): Promise<ScannedMessage[]> {
-  const results: ScannedMessage[] = [];
-  let next = 0;
-
-  async function worker() {
-    while (next < ids.length) {
-      const id = ids[next++];
-      const msg = await getMessage(id, accessToken);
-      if (msg) results.push(msg);
-    }
-  }
-
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, ids.length) }, worker));
-  return results;
+  const results = await mapLimited(ids, (id) => getMessage(id, accessToken));
+  return results.filter((m): m is ScannedMessage => m !== null);
 }
