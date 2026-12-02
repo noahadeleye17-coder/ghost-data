@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { Fragment, useState } from "react";
 import { formatDate, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { type OnServiceAction, ServiceActions } from "./service-actions";
 import { GhostEvidence } from "./service-card";
 import {
   type AnyService,
@@ -22,10 +23,14 @@ export function ServiceTable({
   services,
   now,
   compact = false,
+  onAction,
+  busyDomain,
 }: {
   services: AnyService[];
   now: number;
   compact?: boolean;
+  onAction?: OnServiceAction;
+  busyDomain?: string | null;
 }) {
   const [open, setOpen] = useState<string | null>(null);
 
@@ -85,6 +90,12 @@ export function ServiceTable({
                   <td className="px-3 py-3">
                     {full?.request ? (
                       <StatusPill status={full.request.status} />
+                    ) : onAction && full ? (
+                      <ServiceActions
+                        service={s}
+                        onAction={onAction}
+                        busy={busyDomain === s.domain}
+                      />
                     ) : (
                       <span className="text-xs text-muted-foreground">Not requested</span>
                     )}
@@ -132,6 +143,13 @@ export function ServiceTable({
                             </div>
                           )}
                           <GhostEvidence service={s} />
+                          {onAction && full?.request && (
+                            <ServiceActions
+                              service={s}
+                              onAction={onAction}
+                              busy={busyDomain === s.domain}
+                            />
+                          )}
                         </div>
                       </div>
                     </td>

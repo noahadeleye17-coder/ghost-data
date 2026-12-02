@@ -1,4 +1,4 @@
-import type { Category, Classification, Risk, Service, ServiceSummary } from "./types";
+import type { Category, Classification, Law, Risk, Service, ServiceSummary } from "./types";
 
 export const CATEGORIES: Category[] = [
   "fintech",
@@ -44,12 +44,18 @@ export const CATEGORY_PROFILE: Record<Category, { risk: Risk; estDataHeld: strin
   other: { risk: "medium", estDataHeld: ["Name", "Email", "Phone number"] },
 };
 
+/** Without AI: a .ng domain is Nigerian, anything else gets GDPR-style wording. */
+export function lawFromDomain(domain: string): Law {
+  return domain.endsWith(".ng") ? "ndpa" : "gdpr";
+}
+
 /** Combine a scanned domain with Gemini's answer into a full service card. */
 export function enrich(summary: ServiceSummary, c: Classification): Service {
   return {
     ...summary,
     displayName: c.name,
     category: c.category,
+    law: c.law ?? lawFromDomain(summary.domain),
     ...CATEGORY_PROFILE[c.category],
   };
 }

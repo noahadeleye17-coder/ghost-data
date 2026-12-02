@@ -13,7 +13,9 @@ const DAY = 24 * 60 * 60 * 1000;
 
 /** "today", "3 days ago", "5 months ago", "2 years ago" */
 export function timeAgo(ms: number, now: number): string {
-  const days = Math.floor((now - ms) / DAY);
+  // Count calendar days in local time, so last night's email is "yesterday", not "today".
+  const startOfDay = (t: number) => new Date(t).setHours(0, 0, 0, 0);
+  const days = Math.round((startOfDay(now) - startOfDay(ms)) / DAY);
   if (days <= 0) return "today";
   if (days === 1) return "yesterday";
   if (days < 30) return `${days} days ago`;

@@ -1,4 +1,5 @@
 import { formatDate, timeAgo } from "@/lib/format";
+import { type OnServiceAction, ServiceActions } from "./service-actions";
 import { cn } from "@/lib/utils";
 import {
   type AnyService,
@@ -32,7 +33,17 @@ export function GhostEvidence({ service }: { service: AnyService }) {
   );
 }
 
-export function ServiceCard({ service, now }: { service: AnyService; now: number }) {
+export function ServiceCard({
+  service,
+  now,
+  onAction,
+  busy,
+}: {
+  service: AnyService;
+  now: number;
+  onAction?: OnServiceAction;
+  busy?: boolean;
+}) {
   const enriched = isEnriched(service) ? service : null;
   const request = enriched?.request;
   const isGhost = request?.status === "ghost";
@@ -90,6 +101,12 @@ export function ServiceCard({ service, now }: { service: AnyService; now: number
       )}
 
       <GhostEvidence service={service} />
+
+      {onAction && (
+        <div className="mt-auto border-t border-border/60 pt-3">
+          <ServiceActions service={service} onAction={onAction} busy={busy} />
+        </div>
+      )}
     </article>
   );
 }

@@ -122,6 +122,8 @@ export function getDemoServices(now: number = Date.now()): Service[] {
       firstSeen: daysAgo(first),
       lastSeen: daysAgo(last),
       category,
+      // Every demo company is a made-up Nigerian business.
+      law: "ndpa",
       ...CATEGORY_PROFILE[category],
     };
     if (req) {

@@ -6,7 +6,10 @@ import { ServiceCard } from "@/components/service-card";
 import { type AnyService, isEnriched } from "@/components/service-bits";
 import { ServiceTable } from "@/components/service-table";
 import { CATEGORIES, CATEGORY_LABEL } from "@/lib/categories";
-import type { Category, Risk } from "@/lib/types";
+import type { RequestStore } from "@/lib/request-store";
+import type { Category, Risk, Service } from "@/lib/types";
+import { RequestDialog } from "@/components/request-dialog";
+import type { OnServiceAction } from "@/components/service-actions";
 import { cn } from "@/lib/utils";
 
 type SortKey = "attention" | "emails" | "oldest" | "recent";
@@ -108,8 +111,41 @@ export function StatCards({ services }: { services: AnyService[] }) {
   );
 }
 
-export function DataMap({ services, now }: { services: AnyService[]; now: number }) {
+export function DataMap({
+  services,
+  now,
+  requests,
+}: {
+  services: AnyService[];
+  now: number;
+  /** When given, companies get Request deletion / tracking buttons. */
+  requests?: RequestStore;
+}) {
   const [query, setQuery] = useState("");
+  const [drafting, setDrafting] = useState<Service | null>(null);
+  const [busyDomain, setBusyDomain] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const onAction: OnServiceAction | undefined = requests
+    ? async (action, s) => {
+        if (!isEnriched(s)) return;
+        if (action === "draft") {
+          setDrafting(s);
+          return;
+        }
+        setBusyDomain(s.domain);
+        setActionError(null);
+        try {
+          if (action === "confirm_deleted") await requests.setStatus(s.domain, "confirmed_deleted");
+          if (action === "reopen") await requests.setStatus(s.domain, "requested");
+          if (action === "undo") await requests.remove(s.domain);
+        } catch {
+          setActionError("Couldn't save that change. Please try again.");
+        } finally {
+          setBusyDomain(null);
+        }
+      }
+    : undefined;
   const [category, setCategory] = useState<Category | "all">("all");
   const [risk, setRisk] = useState<Risk | "all">("all");
   const [sort, setSort] = useState<SortKey>("attention");
@@ -136,7 +172,13 @@ export function DataMap({ services, now }: { services: AnyService[]; now: number
   const cards = (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {visible.map((s) => (
-        <ServiceCard key={s.domain} service={s} now={now} />
+        <ServiceCard
+          key={s.domain}
+          service={s}
+          now={now}
+          onAction={onAction}
+          busy={busyDomain === s.domain}
+        />
       ))}
     </div>
   );
@@ -224,6 +266,8 @@ export function DataMap({ services, now }: { services: AnyService[]; now: number
         </div>
       </div>
 
+      {actionError && <p className="text-sm text-destructive">{actionError}</p>}
+
       <p className="text-xs text-muted-foreground">
         Showing {visible.length} of {services.length}. What each company &ldquo;likely holds&rdquo;
         is an estimate based on its category.
@@ -237,12 +281,28 @@ export function DataMap({ services, now }: { services: AnyService[]; now: number
         <>
           {/* Phones always get cards: the table needs width. */}
           <div className="hidden md:block">
-            <ServiceTable services={visible} now={now} />
+            <ServiceTable
+              services={visible}
+              now={now}
+              onAction={onAction}
+              busyDomain={busyDomain}
+            />
           </div>
           <div className="md:hidden">{cards}</div>
         </>
       ) : (
         cards
+      )}
+
+      {requests && (
+        <RequestDialog
+          service={drafting}
+          onClose={() => setDrafting(null)}
+          onSent={async (s) => {
+            await requests.create({ domain: s.domain, displayName: s.displayName, category: s.category });
+            setDrafting(null);
+          }}
+        />
       )}
     </div>
   );
