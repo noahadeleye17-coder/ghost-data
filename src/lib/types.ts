@@ -18,6 +18,8 @@ export interface Classification {
   name: string;
   category: Category;
   confidence: "high" | "low";
+  /** Nigerian company (NDPA) or foreign (GDPR-style wording). */
+  law?: Law;
 }
 
 /** One email, reduced to the minimum we need. No subject, no body. */
@@ -51,11 +53,22 @@ export interface DeletionRequest {
   ghostEvidence: GhostEvidence[];
 }
 
+/** A deletion request as stored (Supabase for real users, browser for the demo). */
+export interface TrackedRequest extends DeletionRequest {
+  domain: string;
+  displayName: string;
+  category: Category;
+}
+
+/** Which law the request letter cites. */
+export type Law = "ndpa" | "gdpr";
+
 /** A service with the AI-derived fields filled in (demo data has these pre-set). */
 export interface Service extends ServiceSummary {
   category: Category;
   risk: Risk;
   /** Estimate only, inferred from category. Never shown as fact. */
   estDataHeld: string[];
+  law?: Law;
   request?: DeletionRequest;
 }
