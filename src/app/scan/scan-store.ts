@@ -36,7 +36,8 @@ export interface StoreState {
 }
 
 const SCAN_KEY = "ghostdata:scan:v1";
-const CLASSES_KEY = "ghostdata:classes:v1";
+// v2: added the work and software categories, so older answers are re-asked.
+const CLASSES_KEY = "ghostdata:classes:v2";
 /** Domains per /api/classify request, so cards fill in as each batch lands. */
 const CLASSIFY_BATCH = 100;
 
@@ -94,6 +95,7 @@ export function clearScanData() {
   try {
     sessionStorage.removeItem(SCAN_KEY);
     localStorage.removeItem(CLASSES_KEY);
+    localStorage.removeItem("ghostdata:classes:v1"); // from before the v2 bump
   } catch {
     // Nothing to clear.
   }

@@ -5,6 +5,8 @@ export type Category =
   | "social"
   | "education"
   | "newsletter"
+  | "work"
+  | "software"
   | "other";
 
 export type Risk = "high" | "medium" | "low";

@@ -104,7 +104,7 @@ const SEEDS: Seed[] = [
   ["Afrobeats Insider", "afrobeatsinsider", "newsletter", 40, 330, 6],
   ["Recipe Corner", "recipecorner", "newsletter", 29, 280, 13],
   ["Football Fanzone", "footballfanzone", "newsletter", 63, 520, 2],
-  ["JobAlert NG", "jobalert", "newsletter", 110, 700, 1, { sentDaysAgo: 16, status: "requested" }],
+  ["JobAlert NG", "jobalert", "work", 110, 700, 1, { sentDaysAgo: 16, status: "requested" }],
   ["Crypto Daily Brief", "cryptodaily", "newsletter", 35, 260, 9],
 ];
 

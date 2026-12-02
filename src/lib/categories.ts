@@ -7,6 +7,8 @@ export const CATEGORIES: Category[] = [
   "social",
   "education",
   "newsletter",
+  "work",
+  "software",
   "other",
 ];
 
@@ -17,6 +19,8 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   social: "Social",
   education: "Education",
   newsletter: "Newsletters",
+  work: "Work & jobs",
+  software: "Software & tools",
   other: "Other",
 };
 
@@ -41,6 +45,8 @@ export const CATEGORY_PROFILE: Record<Category, { risk: Risk; estDataHeld: strin
   social: { risk: "medium", estDataHeld: ["Name", "Email", "Phone number", "Photos", "Contacts"] },
   education: { risk: "medium", estDataHeld: ["Name", "Email", "Phone number", "School records"] },
   newsletter: { risk: "low", estDataHeld: ["Email"] },
+  work: { risk: "medium", estDataHeld: ["Name", "Email", "Phone number", "CV and work history"] },
+  software: { risk: "medium", estDataHeld: ["Name", "Email", "Usage data", "Files you uploaded"] },
   other: { risk: "medium", estDataHeld: ["Name", "Email", "Phone number"] },
 };
 

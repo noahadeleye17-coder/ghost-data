@@ -47,7 +47,9 @@ For each input item, return:
   - social: social networks, messaging, dating, professional networks
   - education: schools, universities, courses, learning apps, exam prep
   - newsletter: media, blogs, mailing lists, content digests
-  - other: anything else (travel, transport, utilities, health, software tools, jobs, government)
+  - work: job boards, recruiters, freelance marketplaces, employers, professional programmes and fellowships
+  - software: apps and online tools (productivity, developer tools, AI products, cloud services, design tools)
+  - other: anything else (travel, transport, utilities, health, government, events)
 - confidence: "high" if you recognise the company or the category is obvious, otherwise "low".
 - law: "ndpa" if the company is Nigerian or mainly serves Nigeria (e.g. a .ng domain, a Nigerian bank, fintech or school), otherwise "gdpr".
 
